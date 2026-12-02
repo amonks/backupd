@@ -26,7 +26,7 @@ templ renderRetention(conf *config.Config, dataset string) {
 }
 
 templ datasetLink(base string, name model.DatasetName) {
-	<a href={ templ.SafeURL(datasetHref(base, name)) }>{ name.String() }</a>
+	<a href={ templ.URL(datasetHref(base, name)) }>{ name.String() }</a>
 }
 
 // whenCell is the daemon's relative wording with the instant in the

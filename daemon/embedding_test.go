@@ -550,3 +550,33 @@ func TestStampsReadInTheViewersZone(t *testing.T) {
 		t.Errorf("the embedded body's stamps are not localtime's")
 	}
 }
+
+func TestMalformedForwardedPrefixRejected(t *testing.T) {
+	local, remote := steadyStateExecutors()
+	b, _ := newAPITestDaemon(t, local, remote)
+	primeState(t, b)
+
+	for _, bad := range []string{
+		"javascript:alert(1)//",
+		"//evil.example",
+		"https://evil.example/backupd",
+		`/backupd\evil`,
+		"/backupd\r\n",
+	} {
+		body := renderPage(t, b, "/global", bad)
+		if strings.Contains(body, "javascript:") || strings.Contains(body, "evil.example") {
+			t.Errorf("X-Forwarded-Prefix %q leaked into rendered HTML", bad)
+		}
+		// Mount must sanitize inbound X-Forwarded-Prefix before concatenating.
+		req := httptest.NewRequest("GET", "/backups/global", nil)
+		req.Header.Set("X-Forwarded-Prefix", bad)
+		w := httptest.NewRecorder()
+		b.Mount("/backups").ServeHTTP(w, req)
+		if w.Code != http.StatusOK {
+			t.Fatalf("Mount GET /backups/global (prefix %q): %d", bad, w.Code)
+		}
+		if strings.Contains(w.Body.String(), "javascript:") || strings.Contains(w.Body.String(), "evil.example") {
+			t.Errorf("Mount with X-Forwarded-Prefix %q leaked into rendered HTML", bad)
+		}
+	}
+}

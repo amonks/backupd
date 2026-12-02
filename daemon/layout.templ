@@ -232,7 +232,7 @@ templ sidebar(d pageData) {
 		if !d.OmitNav {
 			<nav class="nav-links" aria-label="Pages">
 				for _, link := range Nav() {
-					<a href={ templ.SafeURL(Link(d.Base, link.Path)) } class={ "nav-link", templ.KV("active", isActive(d, link)) }>{ link.Label }</a>
+					<a href={ templ.URL(Link(d.Base, link.Path)) } class={ "nav-link", templ.KV("active", isActive(d, link)) }>{ link.Label }</a>
 				}
 			</nav>
 		}
@@ -265,7 +265,7 @@ templ sidebar(d pageData) {
 // executes), name, and how old its backup is — the recovery point,
 // the one number worth scanning the fleet for.
 templ sidebarLink(d pageData, dv view.Dataset) {
-	<a href={ templ.SafeURL(datasetHref(d.Base, dv.Name)) } class={ "dataset-link", templ.KV("active", dv.Name.Path() == d.Page && d.Page != "global" && d.Page != "config") }>
+	<a href={ templ.URL(datasetHref(d.Base, dv.Name)) } class={ "dataset-link", templ.KV("active", dv.Name.Path() == d.Page && d.Page != "global" && d.Page != "config") }>
 		<span class={ "dot", "dot-" + dv.Health.Class(), templ.KV("pulsing", dv.Syncing) } title={ dv.Health.String() + reasonSuffix(dv.Reason) }></span>
 		<span class="dataset-name">{ dv.Name.String() }</span>
 		if !dv.RemoteKnown {

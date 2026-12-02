@@ -15,15 +15,29 @@ import (
 // whether the browser asked for "/global" or "/backupd/global", and
 // only the header says which.
 func basePath(req *http.Request) string {
-	return trimSlash(req.Header.Get("X-Forwarded-Prefix"))
+	return validPrefix(req.Header.Get("X-Forwarded-Prefix"))
 }
 
-// trimSlash normalizes a mount point to the empty string or a
-// "/prefix" with no trailing slash.
-func trimSlash(p string) string {
-	p = strings.TrimSuffix(p, "/")
-	if p == "/" {
+// validPrefix normalizes a mount point to the empty string or a safe
+// single-slash root-relative "/prefix" with no trailing slash. Anything
+// that is not root-relative (e.g. a javascript: scheme, protocol-relative
+// "//host", backslashes, whitespace, or control bytes) is rejected as "".
+func validPrefix(p string) string {
+	if p == "" {
 		return ""
 	}
-	return p
+	if !strings.HasPrefix(p, "/") || strings.HasPrefix(p, "//") {
+		return ""
+	}
+	for i := 0; i < len(p); i++ {
+		c := p[i]
+		if c <= 0x20 || c >= 0x7f {
+			return ""
+		}
+		switch c {
+		case '\\', '?', '#', '"', '\'', '`', '<', '>', '(', ')', ';':
+			return ""
+		}
+	}
+	return strings.TrimRight(p, "/")
 }

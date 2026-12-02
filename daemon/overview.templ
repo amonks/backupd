@@ -68,7 +68,7 @@ templ issueCard(base string, issue view.Issue) {
 	<div class={ "issue", "issue-" + issue.Severity.String() }>
 		<span class={ "chip", "chip-" + issue.Severity.String() }>{ issue.Severity.String() }</span>
 		if issue.Dataset != nil {
-			<a href={ templ.SafeURL(datasetHref(base, *issue.Dataset)) }>{ issue.Dataset.String() }</a>
+			<a href={ templ.URL(datasetHref(base, *issue.Dataset)) }>{ issue.Dataset.String() }</a>
 		}
 		<span class="issue-summary">{ issue.Summary }</span>
 		if !issue.Since.IsZero() {

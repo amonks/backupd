@@ -32,7 +32,7 @@ func (b *Daemon) Mount(prefix string) http.Handler {
 	inner := b.Handler()
 	return http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
 		r := req.Clone(req.Context())
-		r.Header.Set("X-Forwarded-Prefix", req.Header.Get("X-Forwarded-Prefix")+prefix)
+		r.Header.Set("X-Forwarded-Prefix", validPrefix(req.Header.Get("X-Forwarded-Prefix"))+validPrefix(prefix))
 		r.URL.Path = strings.TrimPrefix(r.URL.Path, prefix)
 		if r.URL.Path == "" {
 			r.URL.Path = "/"

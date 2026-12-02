@@ -119,5 +119,5 @@ func Nav() []NavLink {
 // as scheme-relative (host "config") when the daemon is mounted at the
 // root, and costs a redirect per click under a prefix.
 func Link(basePath, path string) string {
-	return trimSlash(basePath) + path
+	return validPrefix(basePath) + path
 }
