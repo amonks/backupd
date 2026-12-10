@@ -76,28 +76,13 @@ func loggingDaemon(t *testing.T, local, remote *fakeExecutor) (*Daemon, *capture
 	return b, cap
 }
 
-// runOneCycle runs the sync loop for exactly one cycle by cancelling at
-// the between-cycle wait.
-func runOneCycle(t *testing.T, b *Daemon) {
-	t.Helper()
-	ctx, cancel := context.WithCancel(t.Context())
-	defer cancel()
-	b.wait = func(context.Context, time.Duration) (*syncRequest, error) {
-		cancel()
-		return nil, context.Canceled
-	}
-	if err := b.Run(ctx); !errors.Is(err, context.Canceled) {
-		t.Fatalf("Run: %v", err)
-	}
-}
-
 // TestCycleOutcomeIsLoggedStructured: with no Tracer, every completed
 // cycle emits one record, named for its span, saying how it went, so
 // "backups are running" is a query rather than an inference.
 func TestCycleOutcomeIsLoggedStructured(t *testing.T) {
 	local, remote := steadyStateExecutors()
 	b, cap := loggingDaemon(t, local, remote)
-	runOneCycle(t, b)
+	runCycles(t, b, 1)
 
 	rec := cap.cycle(t)
 	if status := attr(rec, StatusKey).String(); status != "ok" {
@@ -131,7 +116,7 @@ func TestFailingCycleLogsAtErrorLevel(t *testing.T) {
 	}}
 	remote := &fakeExecutor{name: "remote"}
 	b, cap := loggingDaemon(t, local, remote)
-	runOneCycle(t, b)
+	runCycles(t, b, 1)
 
 	rec := cap.cycle(t)
 	if status := attr(rec, StatusKey).String(); status != "error" {
@@ -185,7 +170,7 @@ func TestHostTracerReplacesTheRecords(t *testing.T) {
 	b, cap := loggingDaemon(t, local, remote)
 	tracer := newFakeTracer(t)
 	b.tracer = tracer
-	runOneCycle(t, b)
+	runCycles(t, b, 1)
 
 	if len(tracer.named(CycleSpan)) != 1 {
 		t.Errorf("the host's tracer saw %d cycles, want 1", len(tracer.named(CycleSpan)))
@@ -383,7 +368,7 @@ func TestRemoteDownCycleIsAnExpectedFailure(t *testing.T) {
 	seedBehind(s, "/foo")
 	s.SetRemoteDown(true)
 	b, cap := simLoggingDaemon(t, simConf(dailyTwo, dailyTwo, true), s)
-	runOneCycle(t, b)
+	runCycles(t, b, 1)
 
 	rec := cap.cycle(t)
 	if rec.Level != slog.LevelWarn {
@@ -410,7 +395,7 @@ func TestDatasetConnectionFailuresAreAnExpectedFailure(t *testing.T) {
 	s.SetDatasetError("/a", sshConnectTimeout)
 	s.SetDatasetError("/b", sshBannerTimeout)
 	b, cap := simLoggingDaemon(t, simConf(dailyTwo, dailyTwo, true), s)
-	runOneCycle(t, b)
+	runCycles(t, b, 1)
 
 	rec := cap.cycle(t)
 	if rec.Level != slog.LevelWarn {
@@ -437,7 +422,7 @@ func TestHostKeyChangedCycleIsAFault(t *testing.T) {
 	seedBehind(s, "/osm")
 	s.SetDatasetError("/osm", sshHostKeyChanged)
 	b, cap := simLoggingDaemon(t, simConf(dailyTwo, dailyTwo, true), s)
-	runOneCycle(t, b)
+	runCycles(t, b, 1)
 
 	rec := cap.cycle(t)
 	if rec.Level != slog.LevelError {
@@ -459,7 +444,7 @@ func TestRefreshHostKeyChangedIsAFault(t *testing.T) {
 		{match: "-t filesystem", err: errors.New(sshHostKeyChanged)},
 	}}
 	b, cap := loggingDaemon(t, local, remote)
-	runOneCycle(t, b)
+	runCycles(t, b, 1)
 
 	rec := cap.cycle(t)
 	if rec.Level != slog.LevelError {
@@ -477,7 +462,7 @@ func TestPersistentReceiveFailureIsAFault(t *testing.T) {
 	seedBehind(s, "/bad", "/ok")
 	s.SetDatasetError("/bad", "invalid backup stream (checksum mismatch)")
 	b, cap := simLoggingDaemon(t, simConf(dailyTwo, dailyTwo, true), s)
-	runOneCycle(t, b)
+	runCycles(t, b, 1)
 
 	rec := cap.cycle(t)
 	if rec.Level != slog.LevelError {
@@ -499,7 +484,7 @@ func TestOneFaultAmongConnectionFailuresIsAFault(t *testing.T) {
 	s.SetDatasetError("/a", sshConnectTimeout)
 	s.SetDatasetError("/bad", "invalid backup stream (checksum mismatch)")
 	b, cap := simLoggingDaemon(t, simConf(dailyTwo, dailyTwo, true), s)
-	runOneCycle(t, b)
+	runCycles(t, b, 1)
 
 	rec := cap.cycle(t)
 	if rec.Level != slog.LevelError {
@@ -619,7 +604,7 @@ func TestFailedSnitchPingIsAnExpectedFailure(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			b, cap := snitchLoggingDaemon(t, tc.check(t))
-			runOneCycle(t, b)
+			runCycles(t, b, 1)
 
 			rec, ok, found := cap.find(SnitchOKKey)
 			if !found {

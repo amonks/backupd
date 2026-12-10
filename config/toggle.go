@@ -14,14 +14,10 @@ import (
 // valid TOML and that the toggle had the intended effect.
 func SetPaused(raw []byte, dataset string, paused bool) ([]byte, error) {
 	var out []byte
-	var err error
 	if dataset == "" {
-		out, err = setGlobalPaused(raw, paused)
+		out = setGlobalPaused(raw, paused)
 	} else {
-		out, err = setDatasetPaused(raw, dataset, paused)
-	}
-	if err != nil {
-		return nil, err
+		out = setDatasetPaused(raw, dataset, paused)
 	}
 
 	conf, err := Parse(out)
@@ -46,46 +42,51 @@ var (
 	sectionLineRe = regexp.MustCompile(`^\s*\[`)
 )
 
-func setGlobalPaused(raw []byte, paused bool) ([]byte, error) {
-	lines := strings.Split(string(raw), "\n")
-
-	// The top-level region ends at the first section header.
-	end := len(lines)
-	for i, line := range lines {
-		if sectionLineRe.MatchString(line) {
-			end = i
-			break
+func sectionEnd(lines []string, start int) int {
+	for i := start; i < len(lines); i++ {
+		if sectionLineRe.MatchString(lines[i]) {
+			return i
 		}
 	}
+	return len(lines)
+}
 
-	for i := 0; i < end; i++ {
+func editPausedInSection(raw []byte, lines []string, start, end int, paused bool, insertAt int) []byte {
+	for i := start; i < end; i++ {
 		if pausedLineRe.MatchString(lines[i]) {
 			if paused {
 				lines[i] = "paused = true"
 			} else {
 				lines = append(lines[:i], lines[i+1:]...)
 			}
-			return []byte(strings.Join(lines, "\n")), nil
+			return []byte(strings.Join(lines, "\n"))
 		}
 	}
-
 	if !paused {
-		return raw, nil
+		return raw
 	}
+	lines = append(lines[:insertAt], append([]string{"paused = true"}, lines[insertAt:]...)...)
+	return []byte(strings.Join(lines, "\n"))
+}
+
+func setGlobalPaused(raw []byte, paused bool) []byte {
+	lines := strings.Split(string(raw), "\n")
+
+	// The top-level region ends at the first section header.
+	end := sectionEnd(lines, 0)
 
 	// Insert after the last non-blank top-level line, so the flag sits
 	// with snitch_id and friends rather than floating before a section.
 	at := 0
-	for i := 0; i < end; i++ {
+	for i := range end {
 		if strings.TrimSpace(lines[i]) != "" {
 			at = i + 1
 		}
 	}
-	lines = append(lines[:at], append([]string{"paused = true"}, lines[at:]...)...)
-	return []byte(strings.Join(lines, "\n")), nil
+	return editPausedInSection(raw, lines, 0, end, paused, at)
 }
 
-func setDatasetPaused(raw []byte, dataset string, paused bool) ([]byte, error) {
+func setDatasetPaused(raw []byte, dataset string, paused bool) []byte {
 	dataset = normalizeOverrideKey(dataset)
 	lines := strings.Split(string(raw), "\n")
 
@@ -103,36 +104,14 @@ func setDatasetPaused(raw []byte, dataset string, paused bool) ([]byte, error) {
 
 	if header == -1 {
 		if !paused {
-			return raw, nil
+			return raw
 		}
 		src := strings.TrimRight(string(raw), "\n")
-		return fmt.Appendf(nil, "%s\n\n[overrides.%q]\npaused = true\n", src, dataset), nil
+		return fmt.Appendf(nil, "%s\n\n[overrides.%q]\npaused = true\n", src, dataset)
 	}
 
-	end := len(lines)
-	for i := header + 1; i < len(lines); i++ {
-		if sectionLineRe.MatchString(lines[i]) {
-			end = i
-			break
-		}
-	}
-
-	for i := header + 1; i < end; i++ {
-		if pausedLineRe.MatchString(lines[i]) {
-			if paused {
-				lines[i] = "paused = true"
-			} else {
-				lines = append(lines[:i], lines[i+1:]...)
-			}
-			return []byte(strings.Join(lines, "\n")), nil
-		}
-	}
-
-	if !paused {
-		return raw, nil
-	}
-	lines = append(lines[:header+1], append([]string{"paused = true"}, lines[header+1:]...)...)
-	return []byte(strings.Join(lines, "\n")), nil
+	end := sectionEnd(lines, header+1)
+	return editPausedInSection(raw, lines, header+1, end, paused, header+1)
 }
 
 // overrideSectionKey extracts the override key from a base override

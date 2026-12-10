@@ -1,11 +1,8 @@
 package daemon
 
 import (
-	"context"
-	"errors"
 	"fmt"
 	"testing"
-	"time"
 )
 
 // TestCycleHistoryRecordsSuccess: a successful cycle lands in the history
@@ -14,21 +11,7 @@ import (
 func TestCycleHistoryRecordsSuccess(t *testing.T) {
 	local, remote := steadyStateExecutors()
 	b := newTestDaemon(testConf(), local, remote)
-
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-	waits := 0
-	b.wait = func(ctx context.Context, d time.Duration) (*syncRequest, error) {
-		waits++
-		if waits >= 2 {
-			cancel()
-		}
-		return nil, ctx.Err()
-	}
-
-	if err := b.Run(ctx); !errors.Is(err, context.Canceled) {
-		t.Fatalf("expected Sync to return on cancellation, got: %v", err)
-	}
+	runCycles(t, b, 2)
 
 	cycles := b.history.Cycles()
 	if len(cycles) != 2 {
@@ -55,17 +38,7 @@ func TestCycleHistoryRecordsFailure(t *testing.T) {
 		{match: "-t filesystem", err: fmt.Errorf("connection refused")},
 	}}
 	b := newTestDaemon(testConf(), local, remote)
-
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-	b.wait = func(ctx context.Context, d time.Duration) (*syncRequest, error) {
-		cancel()
-		return nil, ctx.Err()
-	}
-
-	if err := b.Run(ctx); !errors.Is(err, context.Canceled) {
-		t.Fatalf("expected Sync to return on cancellation, got: %v", err)
-	}
+	runCycles(t, b, 1)
 
 	cycles := b.history.Cycles()
 	if len(cycles) != 1 {

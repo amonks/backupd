@@ -31,24 +31,28 @@ func New(config *config.Config) *Env {
 	}
 }
 
-func (env *Env) Resume(ctx context.Context, logger *logger.Logger, dataset model.DatasetName, token string) error {
+func (env *Env) transfer(ctx context.Context, logger *logger.Logger, dataset model.DatasetName, sizeDesc string, force bool, sendArgs ...string) error {
 	if env.Local.readOnly || env.Remote.readOnly {
 		panic("read only")
 	}
-	sendArgs := []string{"zfs", "send", "--raw", "-t", token}
 	send := env.Local.Command(sendArgs...)
-	recv := env.Remote.Command("zfs", "receive", "-s", env.Remote.WithPrefix(dataset))
+	recvArgs := []string{"zfs", "receive", "-s"}
+	if force {
+		recvArgs = append(recvArgs, "-F")
+	}
+	recvArgs = append(recvArgs, env.Remote.WithPrefix(dataset))
+	recv := env.Remote.Command(recvArgs...)
 
 	size, err := env.Local.Size(logger, sendArgs)
 	if err != nil {
-		return fmt.Errorf("getting size of resume: %w", err)
+		return fmt.Errorf("getting size of %s: %w", sizeDesc, err)
 	}
+	return Pipe(ctx, logger, size, env.OnProgress, send, recv)
+}
 
-	if err := Pipe(ctx, logger, size, env.OnProgress, send, recv); err != nil {
-		return err
-	}
-
-	return nil
+func (env *Env) Resume(ctx context.Context, logger *logger.Logger, dataset model.DatasetName, token string) error {
+	return env.transfer(ctx, logger, dataset, "resume", false,
+		"zfs", "send", "--raw", "-t", token)
 }
 
 // TransferInitialSnapshot sends a full snapshot into a remote dataset
@@ -60,67 +64,20 @@ func (env *Env) Resume(ctx context.Context, logger *logger.Logger, dataset model
 // remote whose keys are never loaded, and an empty placeholder would
 // collide with the parent's own initial receive.
 func (env *Env) TransferInitialSnapshot(ctx context.Context, logger *logger.Logger, dataset model.DatasetName, snapshot string) error {
-	if env.Local.readOnly || env.Remote.readOnly {
-		panic("read only")
-	}
-	sendArgs := []string{"zfs", "send", "--raw",
-		fmt.Sprintf("%s@%s", env.Local.WithPrefix(dataset), snapshot)}
-	send := env.Local.Command(sendArgs...)
-	recv := env.Remote.Command("zfs", "receive", "-s", env.Remote.WithPrefix(dataset))
-
-	size, err := env.Local.Size(logger, sendArgs)
-	if err != nil {
-		return fmt.Errorf("getting size of transfer '%s': %w", snapshot, err)
-	}
-
-	if err := Pipe(ctx, logger, size, env.OnProgress, send, recv); err != nil {
-		return err
-	}
-
-	return nil
+	return env.transfer(ctx, logger, dataset, fmt.Sprintf("transfer '%s'", snapshot), false,
+		"zfs", "send", "--raw", fmt.Sprintf("%s@%s", env.Local.WithPrefix(dataset), snapshot))
 }
 
 func (env *Env) TransferSnapshot(ctx context.Context, logger *logger.Logger, dataset model.DatasetName, snapshot string) error {
-	if env.Local.readOnly || env.Remote.readOnly {
-		panic("read only")
-	}
-	sendArgs := []string{"zfs", "send", "--raw",
-		fmt.Sprintf("%s %s", env.Local.WithPrefix(dataset), snapshot)}
-	send := env.Local.Command(sendArgs...)
-	recv := env.Remote.Command("zfs", "receive", "-s", "-F", env.Remote.WithPrefix(dataset))
-
-	size, err := env.Local.Size(logger, sendArgs)
-	if err != nil {
-		return fmt.Errorf("getting size of transfer '%s': %w", snapshot, err)
-	}
-
-	if err := Pipe(ctx, logger, size, env.OnProgress, send, recv); err != nil {
-		return err
-	}
-
-	return nil
+	return env.transfer(ctx, logger, dataset, fmt.Sprintf("transfer '%s'", snapshot), true,
+		"zfs", "send", "--raw", fmt.Sprintf("%s %s", env.Local.WithPrefix(dataset), snapshot))
 }
 
 func (env *Env) TransferSnapshotIncrementally(ctx context.Context, logger *logger.Logger, dataset model.DatasetName, from, to string) error {
-	if env.Local.readOnly || env.Remote.readOnly {
-		panic("read only")
-	}
-	sendArgs := []string{"zfs", "send", "--raw", "-i",
+	return env.transfer(ctx, logger, dataset, fmt.Sprintf("range transfer from '%s' to '%s'", from, to), true,
+		"zfs", "send", "--raw", "-i",
 		fmt.Sprintf("%s@%s", env.Local.WithPrefix(dataset), from),
-		fmt.Sprintf("%s@%s", env.Local.WithPrefix(dataset), to)}
-	send := env.Local.Command(sendArgs...)
-	recv := env.Remote.Command("zfs", "receive", "-s", "-F", env.Remote.WithPrefix(dataset))
-
-	size, err := env.Local.Size(logger, sendArgs)
-	if err != nil {
-		return fmt.Errorf("getting size of range transfer from '%s' to '%s': %w", from, to, err)
-	}
-
-	if err := Pipe(ctx, logger, size, env.OnProgress, send, recv); err != nil {
-		return err
-	}
-
-	return nil
+		fmt.Sprintf("%s@%s", env.Local.WithPrefix(dataset), to))
 }
 
 // CreateSnapshotRecursively creates a recursive snapshot for the configured root

@@ -124,39 +124,27 @@ func PlanFromOperations(ops []Operation) *Plan {
 func CalculateTransitionPlan(current, target *SnapshotInventory) (*Plan, error) {
 	var ops []Operation
 
-	localDeletions := current.Local.Difference(target.Local)
-	remoteDeletions := current.Remote.Difference(target.Remote)
-
-	localDeletionRanges := current.Local.GroupByAdjacency(localDeletions)
-	remoteDeletionRanges := current.Remote.GroupByAdjacency(remoteDeletions)
-
-	for _, del := range localDeletionRanges {
-		if del.Len() == 1 {
-			ops = append(ops, &SnapshotDeletion{
-				Location: Local,
-				Snapshot: del.Oldest(),
-			})
-		} else {
-			ops = append(ops, &SnapshotRangeDeletion{
-				Location: Local,
-				Start:    del.Oldest(),
-				End:      del.Newest(),
-			})
-		}
-	}
-
-	for _, del := range remoteDeletionRanges {
-		if del.Len() == 1 {
-			ops = append(ops, &SnapshotDeletion{
-				Location: Remote,
-				Snapshot: del.Oldest(),
-			})
-		} else {
-			ops = append(ops, &SnapshotRangeDeletion{
-				Location: Remote,
-				Start:    del.Oldest(),
-				End:      del.Newest(),
-			})
+	for _, side := range []struct {
+		loc             Location
+		current, target *Snapshots
+	}{
+		{Local, current.Local, target.Local},
+		{Remote, current.Remote, target.Remote},
+	} {
+		deletions := side.current.Difference(side.target)
+		for _, del := range side.current.GroupByAdjacency(deletions) {
+			if del.Len() == 1 {
+				ops = append(ops, &SnapshotDeletion{
+					Location: side.loc,
+					Snapshot: del.Oldest(),
+				})
+			} else {
+				ops = append(ops, &SnapshotRangeDeletion{
+					Location: side.loc,
+					Start:    del.Oldest(),
+					End:      del.Newest(),
+				})
+			}
 		}
 	}
 

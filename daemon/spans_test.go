@@ -270,7 +270,7 @@ func TestTransferRateIsTheLinksRate(t *testing.T) {
 		s.Rate = 5 << 18
 		seedBehind(s, "/foo")
 		b, tracer := tracedSimDaemon(t, simConf(dailyTwo, dailyTwo, true), finalizingEnv{s})
-		runOneCycle(t, b)
+		runCycles(t, b, 1)
 
 		xfer := tracer.one(t, TransferSpan)
 		// The sim reports every tenth of a second, a tenth of the rate

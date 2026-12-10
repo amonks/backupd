@@ -89,43 +89,26 @@ func (snaps *Snapshots) Diff(prefix string, other *Snapshots) string {
 	return out.String()
 }
 
-func (snaps *Snapshots) All() iter.Seq[*Snapshot] {
+func (snaps *Snapshots) All() iter.Seq[*Snapshot]     { return snaps.walk(false) }
+func (snaps *Snapshots) AllDesc() iter.Seq[*Snapshot] { return snaps.walk(true) }
+
+func (snaps *Snapshots) walk(desc bool) iter.Seq[*Snapshot] {
 	return func(yield func(*Snapshot) bool) {
 		if snaps == nil {
 			return
 		}
 		node := snaps.head
-		if node == nil {
-			return
+		if desc {
+			node = snaps.tail
 		}
-		for {
+		for node != nil {
 			if !yield(node.val) {
 				return
 			}
-			node = node.next
-			if node == nil {
-				return
-			}
-		}
-	}
-}
-
-func (snaps *Snapshots) AllDesc() iter.Seq[*Snapshot] {
-	return func(yield func(*Snapshot) bool) {
-		if snaps == nil {
-			return
-		}
-		node := snaps.tail
-		if node == nil {
-			return
-		}
-		for {
-			if !yield(node.val) {
-				return
-			}
-			node = node.prev
-			if node == nil {
-				return
+			if desc {
+				node = node.prev
+			} else {
+				node = node.next
 			}
 		}
 	}

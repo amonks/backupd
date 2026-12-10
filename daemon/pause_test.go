@@ -130,18 +130,9 @@ func TestGlobalPauseSuppressesSnitch(t *testing.T) {
 	conf.Paused = true
 	b := newTestDaemon(conf, local, remote)
 
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
 	var snitched bool
 	b.snitch = func(context.Context, string) error { snitched = true; return nil }
-	b.wait = func(ctx context.Context, d time.Duration) (*syncRequest, error) {
-		cancel()
-		return nil, ctx.Err()
-	}
-
-	if err := b.Run(ctx); !errors.Is(err, context.Canceled) {
-		t.Fatalf("expected Sync to return on cancellation, got: %v", err)
-	}
+	runCycles(t, b, 1)
 	if snitched {
 		t.Error("expected snitch ping to be suppressed while globally paused")
 	}
@@ -153,18 +144,9 @@ func TestSnitchPingsWhenNotPaused(t *testing.T) {
 	conf.SnitchID = "test-snitch"
 	b := newTestDaemon(conf, local, remote)
 
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
 	var snitched bool
 	b.snitch = func(context.Context, string) error { snitched = true; return nil }
-	b.wait = func(ctx context.Context, d time.Duration) (*syncRequest, error) {
-		cancel()
-		return nil, ctx.Err()
-	}
-
-	if err := b.Run(ctx); !errors.Is(err, context.Canceled) {
-		t.Fatalf("expected Sync to return on cancellation, got: %v", err)
-	}
+	runCycles(t, b, 1)
 	if !snitched {
 		t.Error("expected snitch ping after a successful unpaused cycle")
 	}

@@ -993,11 +993,7 @@ func (b *Daemon) syncDatasetInner(ctx context.Context, dataset model.DatasetName
 					return fmt.Errorf("applying op '%s' to in-memory state of '%s': %w", step, dataset, err)
 				}
 
-				// In dryrun mode, we don't actually apply the operations to the ZFS environment
-				// We just update the in-memory state for display purposes
-				if b.dryrun {
-					stepLogger.Printf("-- [DRYRUN] Would update zfs environment with op '%s'", step)
-					stepLogger.Printf("-- [DRYRUN] Updating in-memory state only...")
+				applyToState := func(prefix string) {
 					b.state.Swap(func(state *model.Model) *model.Model {
 						currentDS := state.GetDataset(dataset)
 						if currentDS == nil || currentDS.Current == nil {
@@ -1005,7 +1001,7 @@ func (b *Daemon) syncDatasetInner(ctx context.Context, dataset model.DatasetName
 						}
 						newInventory, err := step.Apply(currentDS.Current)
 						if err != nil {
-							stepLogger.Printf("-- [DRYRUN] Error applying op to current state: %v", err)
+							stepLogger.Printf("%sError applying op to current state: %v", prefix, err)
 							return state
 						}
 						// Update inventory
@@ -1014,6 +1010,14 @@ func (b *Daemon) syncDatasetInner(ctx context.Context, dataset model.DatasetName
 						return model.ReplaceDataset(dataset, updatedDS)(state)
 					})
 					b.notifyStateChange()
+				}
+
+				// In dryrun mode, we don't actually apply the operations to the ZFS environment
+				// We just update the in-memory state for display purposes
+				if b.dryrun {
+					stepLogger.Printf("-- [DRYRUN] Would update zfs environment with op '%s'", step)
+					stepLogger.Printf("-- [DRYRUN] Updating in-memory state only...")
+					applyToState("-- [DRYRUN] ")
 					stepLogger.Printf("-- [DRYRUN] Done.")
 					return nil
 				}
@@ -1039,22 +1043,7 @@ func (b *Daemon) syncDatasetInner(ctx context.Context, dataset model.DatasetName
 				}
 
 				stepLogger.Printf("-- Updating in-memory state...")
-				b.state.Swap(func(state *model.Model) *model.Model {
-					currentDS := state.GetDataset(dataset)
-					if currentDS == nil || currentDS.Current == nil {
-						return state
-					}
-					newInventory, err := step.Apply(currentDS.Current)
-					if err != nil {
-						stepLogger.Printf("-- Error applying op to current state: %v", err)
-						return state
-					}
-					// Update inventory
-					updatedDS := currentDS.Clone()
-					updatedDS.Current = newInventory
-					return model.ReplaceDataset(dataset, updatedDS)(state)
-				})
-				b.notifyStateChange()
+				applyToState("-- ")
 
 				stepLogger.Printf("-- Done.")
 				return nil
